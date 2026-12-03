@@ -96,3 +96,19 @@ test("a named printer refuses every address and credential argument", async (t) 
     );
   }
 });
+
+test("with an allowlist the listed tools keep the printer enum and an unlisted tool is refused first", async (t) => {
+  const client = await connect({ PRINTERS_JSON: printers, MCP_TOOL_ALLOWLIST: "get_printer_status,list_templates" });
+  t.after(() => client.close());
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ["get_printer_status", "list_templates"]);
+  const status = tools.find((tool) => tool.name === "get_printer_status");
+  assert.deepEqual(status.inputSchema.properties.printer.enum, ["alpha", "beta"]);
+  // start_print needs a printer, and names none here: the allowlist refuses it before the printer check.
+  await assert.rejects(
+    client.callTool({ name: "start_print", arguments: { filename: "x.3mf" } }),
+    (e) => e.code === -32601 && /Tool not allowed by MCP_TOOL_ALLOWLIST: start_print/.test(e.message) && !/Name the printer/.test(e.message)
+  );
+  // An allowed tool that needs a printer still asks for one.
+  await assert.rejects(client.callTool({ name: "get_printer_status", arguments: {} }), /Name the printer/);
+});
