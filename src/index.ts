@@ -903,7 +903,8 @@ class ThreeDPrinterMCPServer {
   setupToolHandlers() {
     // List available tools
     this.server.setRequestHandler(ListToolsRequestSchema, async () => {
-      return {
+      const allowlist = parseCsvEnv(process.env.MCP_TOOL_ALLOWLIST);
+      const result = {
         tools: [
           {
             name: "get_printer_status",
@@ -1847,11 +1848,17 @@ class ThreeDPrinterMCPServer {
           }
         ]
       };
+      // Optional read-only mode: MCP_TOOL_ALLOWLIST=tool_a,tool_b hides every other tool.
+      return allowlist.size ? { tools: result.tools.filter((t) => allowlist.has(t.name)) } : result;
     });
 
     // Handle tool calls
     this.server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const { name, arguments: args } = request.params;
+      const callAllowlist = parseCsvEnv(process.env.MCP_TOOL_ALLOWLIST);
+      if (callAllowlist.size && !callAllowlist.has(name)) {
+        throw new McpError(ErrorCode.MethodNotFound, `Tool not allowed by MCP_TOOL_ALLOWLIST: ${name}`);
+      }
       
       // Set default values for common parameters
       const host = String(args?.host || DEFAULT_HOST);
