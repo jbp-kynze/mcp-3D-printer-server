@@ -67,3 +67,32 @@ test("without PRINTERS_JSON the tools are unchanged", async (t) => {
   const { tools } = await client.listTools();
   assert.equal(tools.find((tool) => tool.name === "get_printer_status").inputSchema.properties.printer, undefined);
 });
+
+test("only the tools with an address take the printer argument, and only they need it", async (t) => {
+  const plain = await connect({ PRINTERS_JSON: "" });
+  t.after(() => plain.close());
+  const withHost = (await plain.listTools()).tools.filter((tool) => "host" in tool.inputSchema.properties).map((tool) => tool.name).sort();
+  assert.ok(withHost.includes("get_printer_status") && !withHost.includes("list_templates"));
+
+  const client = await connect({ PRINTERS_JSON: printers });
+  t.after(() => client.close());
+  const named = (await client.listTools()).tools.filter((tool) => "printer" in tool.inputSchema.properties).map((tool) => tool.name).sort();
+  assert.deepEqual(named, withHost);
+
+  // With two printers a tool without an address works with no printer named.
+  const result = await client.callTool({ name: "list_templates", arguments: {} });
+  assert.notEqual(result.isError, true);
+  // A tool with an address still needs one.
+  await assert.rejects(client.callTool({ name: "get_printer_status", arguments: {} }), /Name the printer/);
+});
+
+test("a named printer refuses every address and credential argument", async (t) => {
+  const client = await connect({ PRINTERS_JSON: printers });
+  t.after(() => client.close());
+  for (const extra of [{ host: "192.0.2.9" }, { port: "80" }, { type: "octoprint" }, { api_key: "k" }, { bambu_serial: "s" }, { bambu_token: "t" }]) {
+    await assert.rejects(
+      client.callTool({ name: "get_printer_status", arguments: { printer: "alpha", ...extra } }),
+      /not both/, JSON.stringify(Object.keys(extra))
+    );
+  }
+});

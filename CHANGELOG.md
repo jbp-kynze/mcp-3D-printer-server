@@ -10,15 +10,18 @@
   the built server; no printer was addressed.
 
 - Serve several printers from one server. `PRINTERS_JSON` lists printers with
-  `name`, `host`, `serial`, `token` and optional `type`, and every tool that takes
-  a printer address also takes a `printer` argument naming one. With several
-  printers a call must name one, a single printer is the default, an unknown name
-  is refused, and naming a printer together with `host`, `type`, `bambu_serial` or
-  `bambu_token` is refused. Tokens are never logged or returned. Without
-  `PRINTERS_JSON` nothing changes. Evidence: unit tests of the registry and MCP
-  tests of the tool list and the refusals; no real printer was addressed through
-  the new argument, and a status call from this build reached the two configured
-  addresses and timed out because both printers were off the network.
+  `name`, `host`, `serial`, `token` and optional `type`. The eight tools that take
+  a printer address also take a `printer` argument naming one. With several
+  printers a call to one of those tools must name one, a single printer is the
+  default, an unknown name is refused, and naming a printer together with `host`,
+  `port`, `type`, `api_key`, `bambu_serial` or `bambu_token` is refused. Tools
+  without a printer address need no printer. Tokens are never logged or returned,
+  and the server removes `PRINTERS_JSON` from its environment at start so child
+  processes do not inherit them. Without `PRINTERS_JSON` nothing changes.
+  Evidence: unit tests of the registry and MCP tests of the tool list and the
+  refusals. A status call through a launcher that read the list from a secret
+  store reached two real Bambu X1C printers, one by name each; no print was
+  started.
 
 - Insert a per-server start G-code snippet into the resolved Bambu machine
   preset, for printer-specific hardware such as a nozzle wiper.

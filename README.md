@@ -396,7 +396,7 @@ Set `PRINTERS_JSON` to a JSON array of printers, each with `name`, `host`, `seri
  {"name": "right", "host": "192.168.0.11", "serial": "...", "token": "..."}]
 ```
 
-Every tool that takes a printer address then also takes `printer`, an enum of the names, which supplies `host`, `type`, `bambu_serial` and `bambu_token`. With several printers a call must name one; with a single entry it is the default. Naming a printer together with `host`, `type`, `bambu_serial` or `bambu_token` is refused, so one printer's token is never sent to another address. Tokens in `PRINTERS_JSON` are never logged or returned. Without `PRINTERS_JSON` the tools are unchanged.
+Every tool that takes a printer address then also takes `printer`, an enum of the names, which supplies `host`, `type`, `bambu_serial` and `bambu_token`. With several printers a call must name one; with a single entry it is the default. Naming a printer together with `host`, `port`, `type`, `api_key`, `bambu_serial` or `bambu_token` is refused, so one printer's token is never sent to another address. Tools that take no printer address, such as `slice_stl` and `get_stl_info`, need no printer. Tokens in `PRINTERS_JSON` are never logged or returned, and the server removes the variable from its environment at start so child processes do not inherit it. Without `PRINTERS_JSON` the tools are unchanged.
 
 What each call does depends on the backend; see [printer backend setup](https://github.com/DMontgomery40/mcp-3D-printer-server/blob/main/docs/SETUP.md#printer-backend-setup) for the exact API routes.
 

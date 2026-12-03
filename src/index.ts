@@ -165,6 +165,19 @@ const DEFAULT_BAMBU_TOKEN = process.env.BAMBU_TOKEN || "";
 
 // Named printers (PRINTERS_JSON): a call picks one with the `printer` argument.
 const PRINTER_REGISTRY = loadPrinterRegistry(process.env.PRINTERS_JSON);
+// The registry holds the tokens: child processes such as the Blender bridge must not inherit them.
+delete process.env.PRINTERS_JSON;
+// The tools that take a printer address. Only these take the `printer` argument and only these resolve it.
+const PRINTER_ADDRESS_TOOLS: ReadonlySet<string> = new Set([
+  "get_printer_status",
+  "list_printer_files",
+  "upload_gcode",
+  "start_print",
+  "cancel_print",
+  "set_printer_temperature",
+  "process_and_print_stl",
+  "print_3mf",
+]);
 
 // Printer model and bed type (Bambu safety)
 const DEFAULT_BAMBU_MODEL = process.env.BAMBU_MODEL?.trim().toLowerCase() || "";
@@ -1857,11 +1870,11 @@ class ThreeDPrinterMCPServer {
         const printerNames = [...PRINTER_REGISTRY.keys()];
         for (const tool of result.tools) {
           const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties;
-          if (properties && "host" in properties) {
+          if (properties && PRINTER_ADDRESS_TOOLS.has(tool.name)) {
             properties.printer = {
               type: "string",
               enum: printerNames,
-              description: "Printer to use, by name. Replaces host, type, bambu_serial and bambu_token."
+              description: "Printer to use, by name. Replaces host, port, type, api_key, bambu_serial and bambu_token."
             };
           }
         }
@@ -1879,19 +1892,20 @@ class ThreeDPrinterMCPServer {
       }
       
       // Set default values for common parameters
-      // A named printer (PRINTERS_JSON) supplies host, type, serial and token.
-      // Naming one together with the explicit address arguments is refused, so
-      // a call cannot send one printer's token to another address.
+      // A named printer (PRINTERS_JSON) supplies host, type, serial and token, for the
+      // tools that take a printer address. Naming one together with the explicit address
+      // or credential arguments is refused, so a call cannot send one printer's token
+      // to another address.
       let namedPrinter;
       try {
-        namedPrinter = resolvePrinter(PRINTER_REGISTRY, args?.printer);
+        namedPrinter = PRINTER_ADDRESS_TOOLS.has(name) ? resolvePrinter(PRINTER_REGISTRY, args?.printer) : undefined;
       } catch (error) {
         throw new McpError(ErrorCode.InvalidParams, error instanceof Error ? error.message : String(error));
       }
-      if (namedPrinter && (args?.host || args?.type || args?.bambu_serial || args?.bambu_token)) {
+      if (namedPrinter && (args?.host || args?.port || args?.type || args?.api_key || args?.bambu_serial || args?.bambu_token)) {
         throw new McpError(
           ErrorCode.InvalidParams,
-          "Use either the printer argument or host, type, bambu_serial and bambu_token, not both."
+          "Use either the printer argument or host, port, type, api_key, bambu_serial and bambu_token, not both."
         );
       }
       const host = String(namedPrinter?.host || args?.host || DEFAULT_HOST);
