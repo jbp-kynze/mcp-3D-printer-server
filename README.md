@@ -387,6 +387,17 @@ The SVG is a simplified schematic, not a photorealistic render.
 
 Every printer tool accepts `host`, `port`, `type`, and `api_key`, and Bambu printers also use `bambu_serial` and `bambu_token`. Omitted values fall back to `PRINTER_HOST`, `PRINTER_PORT`, `PRINTER_TYPE`, `API_KEY`, `BAMBU_SERIAL`, and `BAMBU_TOKEN`. Keep keys in the server configuration rather than passing them in calls.
 
+### Several printers in one server
+
+Set `PRINTERS_JSON` to a JSON array of printers, each with `name`, `host`, `serial`, `token` and optionally `type` (default `bambu`):
+
+```json
+[{"name": "left", "host": "192.168.0.10", "serial": "...", "token": "..."},
+ {"name": "right", "host": "192.168.0.11", "serial": "...", "token": "..."}]
+```
+
+Every tool that takes a printer address then also takes `printer`, an enum of the names, which supplies `host`, `type`, `bambu_serial` and `bambu_token`. With several printers a call must name one; with a single entry it is the default. Naming a printer together with `host`, `type`, `bambu_serial` or `bambu_token` is refused, so one printer's token is never sent to another address. Tokens in `PRINTERS_JSON` are never logged or returned. Without `PRINTERS_JSON` the tools are unchanged.
+
 What each call does depends on the backend; see [printer backend setup](https://github.com/DMontgomery40/mcp-3D-printer-server/blob/main/docs/SETUP.md#printer-backend-setup) for the exact API routes.
 
 Every print start and positive heating command, on every backend, goes through a [safety gate](https://github.com/DMontgomery40/mcp-3D-printer-server/blob/main/docs/SETUP.md#print-and-heating-safety): the server inspects the exact G-code it will start, checks each heater target against hardware and material ceilings, checks that the printer is ready, and asks a human to confirm through MCP elicitation. Turning a heater off (`temperature: 0`) and `cancel_print` are never gated.

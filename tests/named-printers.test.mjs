@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { loadPrinterRegistry, resolvePrinter } from "../dist/printers/printer-registry.js";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const SECRET = "SECRET-TOKEN-1";
+const printers = JSON.stringify([
+  { name: "alpha", host: "192.0.2.1", serial: "SER-A", token: SECRET },
+  { name: "beta", host: "192.0.2.2", serial: "SER-B", token: "SECRET-TOKEN-2" },
+]);
+
+test("the registry reads the list and picks by name", () => {
+  const registry = loadPrinterRegistry(printers);
+  assert.deepEqual([...registry.keys()], ["alpha", "beta"]);
+  assert.equal(resolvePrinter(registry, "beta").host, "192.0.2.2");
+  assert.equal(resolvePrinter(registry, "beta").type, "bambu");
+});
+
+test("several printers need a name, a single one is the default", () => {
+  assert.throws(() => resolvePrinter(loadPrinterRegistry(printers), undefined), /Name the printer.*alpha, beta/);
+  assert.throws(() => resolvePrinter(loadPrinterRegistry(printers), "gamma"), /Unknown printer "gamma"/);
+  const one = loadPrinterRegistry(JSON.stringify([{ name: "solo", host: "h", serial: "s", token: "t" }]));
+  assert.equal(resolvePrinter(one, undefined).name, "solo");
+});
+
+test("no registry means no named printers", () => {
+  const empty = loadPrinterRegistry(undefined);
+  assert.equal(resolvePrinter(empty, undefined), undefined);
+  assert.throws(() => resolvePrinter(empty, "alpha"), /No named printers/);
+});
+
+test("a bad list is refused without quoting it", () => {
+  assert.throws(() => loadPrinterRegistry(`{"token":"${SECRET}"`), (e) => !e.message.includes(SECRET) && /not valid JSON/.test(e.message));
+  assert.throws(() => loadPrinterRegistry("{}"), /array/);
+  assert.throws(() => loadPrinterRegistry(JSON.stringify([{ name: "a", host: "h", serial: "s" }])), /has no token/);
+  assert.throws(() => loadPrinterRegistry(JSON.stringify([
+    { name: "a", host: "h", serial: "s", token: "t" }, { name: "a", host: "h", serial: "s", token: "t" }])), /twice/);
+});
+
+async function connect(env) {
+  const client = new Client({ name: "named-printers-test", version: "1" });
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: [path.join(root, "dist/index.js")], cwd: root,
+    env: { ...process.env, MCP_TRANSPORT: "stdio", ...env }, stderr: "pipe",
+  }));
+  return client;
+}
+
+test("the server offers the printer argument and refuses an unnamed or unknown printer", async (t) => {
+  const client = await connect({ PRINTERS_JSON: printers });
+  t.after(() => client.close());
+  const { tools } = await client.listTools();
+  const status = tools.find((tool) => tool.name === "get_printer_status");
+  assert.deepEqual(status.inputSchema.properties.printer.enum, ["alpha", "beta"]);
+  for (const args of [{}, { printer: "gamma" }, { printer: "alpha", host: "192.0.2.9" }]) {
+    await assert.rejects(client.callTool({ name: "get_printer_status", arguments: args }), (e) => !e.message.includes(SECRET));
+  }
+});
+
+test("without PRINTERS_JSON the tools are unchanged", async (t) => {
+  const client = await connect({ PRINTERS_JSON: "" });
+  t.after(() => client.close());
+  const { tools } = await client.listTools();
+  assert.equal(tools.find((tool) => tool.name === "get_printer_status").inputSchema.properties.printer, undefined);
+});

@@ -9,6 +9,17 @@
   Unset or empty, every tool is available as before. Evidence: MCP tests against
   the built server; no printer was addressed.
 
+- Serve several printers from one server. `PRINTERS_JSON` lists printers with
+  `name`, `host`, `serial`, `token` and optional `type`, and every tool that takes
+  a printer address also takes a `printer` argument naming one. With several
+  printers a call must name one, a single printer is the default, an unknown name
+  is refused, and naming a printer together with `host`, `type`, `bambu_serial` or
+  `bambu_token` is refused. Tokens are never logged or returned. Without
+  `PRINTERS_JSON` nothing changes. Evidence: unit tests of the registry and MCP
+  tests of the tool list and the refusals; no real printer was addressed through
+  the new argument, and a status call from this build reached the two configured
+  addresses and timed out because both printers were off the network.
+
 - Insert a per-server start G-code snippet into the resolved Bambu machine
   preset, for printer-specific hardware such as a nozzle wiper.
   `BAMBU_START_GCODE_INSERT_FILE` and `BAMBU_START_GCODE_INSERT_BEFORE` (an
