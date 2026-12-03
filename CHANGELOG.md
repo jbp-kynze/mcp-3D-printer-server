@@ -4,6 +4,11 @@
 
 ### Added
 
+- Add an optional read-only mode: `MCP_TOOL_ALLOWLIST=tool_a,tool_b` lists only
+  the named tools and refuses a call to any other tool with `MethodNotFound`.
+  Unset or empty, every tool is available as before. Evidence: MCP tests against
+  the built server; no printer was addressed.
+
 - Insert a per-server start G-code snippet into the resolved Bambu machine
   preset, for printer-specific hardware such as a nozzle wiper.
   `BAMBU_START_GCODE_INSERT_FILE` and `BAMBU_START_GCODE_INSERT_BEFORE` (an
