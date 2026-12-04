@@ -9,7 +9,9 @@
   Unset or empty, every tool is available as before. Evidence: MCP tests against
   the built server; no printer was addressed.
 
-- Serve several printers from one server. `PRINTERS_JSON` lists printers with
+- Serve several printers from one server. The jbp-kynze fork releases this as
+  1.2.12-kynze.1, because the upstream npm package already has 1.2.13.
+  `PRINTERS_JSON` lists printers with
   `name`, `host`, `serial`, `token` and optional `type`. The eight tools that take
   a printer address also take a `printer` argument naming one. With several
   printers a call to one of those tools must name one, a single printer is the
