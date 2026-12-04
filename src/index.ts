@@ -38,6 +38,7 @@ import {
 } from "./slicer/templates.js";
 import { parse3MF, ThreeMFData } from './3mf_parser.js';
 import { BambuImplementation } from "./printers/bambu.js";
+import { loadPrinterRegistry, resolvePrinter } from "./printers/printer-registry.js";
 import {
   inspectFuluOrcaSetup,
   invokeFuluBridgeRpc,
@@ -161,6 +162,22 @@ const DEFAULT_FILAMENT_PROFILE =
 // Bambu-specific default values
 const DEFAULT_BAMBU_SERIAL = process.env.BAMBU_SERIAL || "";
 const DEFAULT_BAMBU_TOKEN = process.env.BAMBU_TOKEN || "";
+
+// Named printers (PRINTERS_JSON): a call picks one with the `printer` argument.
+const PRINTER_REGISTRY = loadPrinterRegistry(process.env.PRINTERS_JSON);
+// The registry holds the tokens: child processes such as the Blender bridge must not inherit them.
+delete process.env.PRINTERS_JSON;
+// The tools that take a printer address. Only these take the `printer` argument and only these resolve it.
+const PRINTER_ADDRESS_TOOLS: ReadonlySet<string> = new Set([
+  "get_printer_status",
+  "list_printer_files",
+  "upload_gcode",
+  "start_print",
+  "cancel_print",
+  "set_printer_temperature",
+  "process_and_print_stl",
+  "print_3mf",
+]);
 
 // Printer model and bed type (Bambu safety)
 const DEFAULT_BAMBU_MODEL = process.env.BAMBU_MODEL?.trim().toLowerCase() || "";
@@ -1848,6 +1865,20 @@ class ThreeDPrinterMCPServer {
           }
         ]
       };
+      // With named printers, every tool that takes a printer address also takes `printer`.
+      if (PRINTER_REGISTRY.size > 0) {
+        const printerNames = [...PRINTER_REGISTRY.keys()];
+        for (const tool of result.tools) {
+          const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties;
+          if (properties && PRINTER_ADDRESS_TOOLS.has(tool.name)) {
+            properties.printer = {
+              type: "string",
+              enum: printerNames,
+              description: "Printer to use, by name. Replaces host, port, type, api_key, bambu_serial and bambu_token."
+            };
+          }
+        }
+      }
       // Optional read-only mode: MCP_TOOL_ALLOWLIST=tool_a,tool_b hides every other tool.
       return allowlist.size ? { tools: result.tools.filter((t) => allowlist.has(t.name)) } : result;
     });
@@ -1861,12 +1892,28 @@ class ThreeDPrinterMCPServer {
       }
       
       // Set default values for common parameters
-      const host = String(args?.host || DEFAULT_HOST);
+      // A named printer (PRINTERS_JSON) supplies host, type, serial and token, for the
+      // tools that take a printer address. Naming one together with the explicit address
+      // or credential arguments is refused, so a call cannot send one printer's token
+      // to another address.
+      let namedPrinter;
+      try {
+        namedPrinter = PRINTER_ADDRESS_TOOLS.has(name) ? resolvePrinter(PRINTER_REGISTRY, args?.printer) : undefined;
+      } catch (error) {
+        throw new McpError(ErrorCode.InvalidParams, error instanceof Error ? error.message : String(error));
+      }
+      if (namedPrinter && (args?.host || args?.port || args?.type || args?.api_key || args?.bambu_serial || args?.bambu_token)) {
+        throw new McpError(
+          ErrorCode.InvalidParams,
+          "Use either the printer argument or host, port, type, api_key, bambu_serial and bambu_token, not both."
+        );
+      }
+      const host = String(namedPrinter?.host || args?.host || DEFAULT_HOST);
       const port = String(args?.port || DEFAULT_PORT);
-      const type = String(args?.type || DEFAULT_TYPE);
+      const type = String(namedPrinter?.type || args?.type || DEFAULT_TYPE);
       const apiKey = String(args?.api_key || DEFAULT_API_KEY);
-      const bambuSerial = String(args?.bambu_serial || DEFAULT_BAMBU_SERIAL);
-      const bambuToken = String(args?.bambu_token || DEFAULT_BAMBU_TOKEN);
+      const bambuSerial = String(namedPrinter?.serial || args?.bambu_serial || DEFAULT_BAMBU_SERIAL);
+      const bambuToken = String(namedPrinter?.token || args?.bambu_token || DEFAULT_BAMBU_TOKEN);
       const slicerType = normalizeSlicerType(String(args?.slicer_type || DEFAULT_SLICER_TYPE));
       const slicerProfile = String(args?.slicer_profile || DEFAULT_SLICER_PROFILE);
       const filamentProfile = String(args?.filament_profile || DEFAULT_FILAMENT_PROFILE);

@@ -9,6 +9,22 @@
   Unset or empty, every tool is available as before. Evidence: MCP tests against
   the built server; no printer was addressed.
 
+- Serve several printers from one server. The jbp-kynze fork releases this as
+  1.2.12-kynze.1, because the upstream npm package already has 1.2.13.
+  `PRINTERS_JSON` lists printers with
+  `name`, `host`, `serial`, `token` and optional `type`. The eight tools that take
+  a printer address also take a `printer` argument naming one. With several
+  printers a call to one of those tools must name one, a single printer is the
+  default, an unknown name is refused, and naming a printer together with `host`,
+  `port`, `type`, `api_key`, `bambu_serial` or `bambu_token` is refused. Tools
+  without a printer address need no printer. Tokens are never logged or returned,
+  and the server removes `PRINTERS_JSON` from its environment at start so child
+  processes do not inherit them. Without `PRINTERS_JSON` nothing changes.
+  Evidence: unit tests of the registry and MCP tests of the tool list and the
+  refusals. A status call through a launcher that read the list from a secret
+  store reached two real Bambu X1C printers, one by name each; no print was
+  started.
+
 - Insert a per-server start G-code snippet into the resolved Bambu machine
   preset, for printer-specific hardware such as a nozzle wiper.
   `BAMBU_START_GCODE_INSERT_FILE` and `BAMBU_START_GCODE_INSERT_BEFORE` (an
